@@ -151,20 +151,25 @@ class _LLMRouter:
                     return self._call_gemini(config, prompt, max_tokens)
                 return self._call_groq(provider, prompt, max_tokens)
             except Exception as e:
-                if any(x in str(e).lower() for x in ("quota", "exhausted", "429")):
-                    print(f"[LLMRouter] {provider} failed, trying next provider…")
+                err = str(e).lower()
+                if any(x in err for x in ("quota", "exhausted", "429", "invalid", "auth", "key", "401", "403")):
+                    print(f"[LLMRouter] {provider} failed (auth/quota), trying next provider…")
                     continue
                 raise
         raise QuotaAllExhausted(self._next_reset_str())
 
     def call_haiku(self, config, prompt: str, max_tokens: int = 1024) -> str:
-        for provider in ["groq_8b", "groq_70b"]:
+        for provider in ["groq_8b", "groq_70b", "gemini"]:
             if not self._is_available(provider):
                 continue
             try:
+                if provider == "gemini":
+                    return self._call_gemini(config, prompt, max_tokens)
                 return self._call_groq(provider, prompt, max_tokens)
             except Exception as e:
-                if any(x in str(e).lower() for x in ("quota", "exhausted", "429")):
+                err = str(e).lower()
+                if any(x in err for x in ("quota", "exhausted", "429", "invalid", "auth", "key", "401", "403")):
+                    print(f"[LLMRouter:{provider}] Auth/quota error, trying next…")
                     continue
                 raise
         raise QuotaAllExhausted(self._next_reset_str())
