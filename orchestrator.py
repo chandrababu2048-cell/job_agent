@@ -320,6 +320,18 @@ def run_test():
     print("  JOB AGENT v2 — Health Check")
     print("═" * 60)
 
+    # 0. Detect .env conflict markers (common after git stash pop conflicts)
+    env_path = os.path.join(os.path.dirname(__file__), ".env")
+    if os.path.exists(env_path):
+        with open(env_path) as _f:
+            _env_text = _f.read()
+        if any(m in _env_text for m in ("<<<<<<", "=======", ">>>>>>")):
+            print("\n  ❌  CRITICAL: .env has git conflict markers!")
+            print("      Your API keys are corrupted. Fix it now:")
+            print("      python3 fix_env.py")
+            print("      Then re-run this test.\n")
+            return
+
     results = {}
 
     # 1. Env vars
@@ -390,20 +402,18 @@ def run_test():
         from agents.score_agent import ScoreAgent
         hunter = HuntAgent(CONFIG)
         scorer = ScoreAgent(CONFIG, MASTER_RESUME)
-        sample = hunter._remotive()[:3]
+        sample = hunter._remotive()[:5]
         if not sample:
             titles = CONFIG.get("search", {}).get("titles", ["AI Engineer"])
-            sample = hunter._indeed_rss(titles[0])[:3]
-        scored = []
-        for j in sample[:3]:
-            try:
-                scored.append(scorer.run(j))
-            except Exception:
-                scored.append(j)
+            sample = hunter._indeed_rss(titles[0])[:5]
+        scored = scorer.run(sample) if sample else []
+        if not scored:
+            scored = sample[:3]
         print(f"  ✅  Found {len(scored)} sample jobs:")
-        for j in scored:
+        for j in scored[:3]:
             score = j.get("match_score", "?")
-            print(f"       [{score}] {j.get('title','?')} @ {j.get('company','?')}")
+            stars = j.get("stars", "")
+            print(f"       [{score}★] {j.get('title','?')} @ {j.get('company','?')}")
         results["hunt"] = True
     except Exception as e:
         print(f"  ❌  Job search error: {e}")
